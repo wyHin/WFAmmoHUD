@@ -15,13 +15,12 @@ Kleines HUD für **Jäger in World of Warcraft: Forever** – zeigt deinen Munit
   und die Warnung zurückgesetzt.
 - Tooltip über dem HUD zeigt Details (Vorrat, Schwelle, Item-Info).
 - **Munitionswechsel:** Hast du weitere Pfeil- oder Kugelsorten dabei (z. B. Gefiederte Pfeile), erscheinen sie
-  als kleine Symbole unter dem HUD – bessere Munition zuerst, passend zur Waffe (Bogen/Armbrust → Pfeile,
+  als kleine Symbole über dem HUD – bessere Munition zuerst, passend zur Waffe (Bogen/Armbrust → Pfeile,
   Gewehr → Kugeln). Klick legt sie an – auch im Kampf (wie ein `/equip`-Makro). Welche Symbole da sind und
   wo die Leiste steht, wird nur außerhalb des Kampfes aktualisiert (Client-Regel); im Kampf zählen nur die Zahlen mit.
 - **Falken (Tierherrschaft):** Mit dem Talent *Falken beschwören* zeigt das HUD unter dem Munitionsbalken eine
   zweite Zeile: „Falken 1/2“ bzw. „2/2“ und je Falke einen Balken mit Restzeit (18 s). Stirbt ein Falke früher,
-  verschwindet er sofort. Ohne aktive Falken ist die Zeile ausgeblendet. Damit die Munitions-Leiste darunter im
-  Kampf nicht springt, hält sie mit gelerntem Talent den Platz der Falkenzeile frei.
+  verschwindet er sofort. Ohne aktive Falken ist die Zeile ausgeblendet.
 
 ## Wie die Warnung funktioniert
 Das HUD warnt, sobald dein Bestand auf den eingestellten Wert fällt – Standard **400 Schuss**,

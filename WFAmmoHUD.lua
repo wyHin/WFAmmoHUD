@@ -35,7 +35,7 @@ local DEFAULTS = {
   meldungen   = true,  -- Warnungen im Meldungsbereich (Naowh Forever) statt im Chat
   ruheInfo    = true,  -- im Ruhebereich (Gasthaus/Stadt) den Vorrat als Meldung zeigen
   chatWarnung = false, -- Warnungen zusätzlich im Chat
-  ammoWahl     = true, -- andere Munition aus den Taschen unter dem HUD zum Anlegen zeigen
+  ammoWahl     = true, -- andere Munition aus den Taschen über dem HUD zum Anlegen zeigen
   falken       = true, -- aktive Falken (Talent "Falken beschwören") mit Restzeit im HUD zeigen
   raidCheck    = true, -- beim Beitritt zu einem Raid / Betreten einer Raid-Instanz Vorrat prüfen
   raidDauer    = 60,   -- Sekunden, die die Raid-Meldung stehen bleibt
@@ -330,17 +330,6 @@ local function IsHawkSpell(id, name)
   return n ~= nil and name == n
 end
 
--- Talent gelernt? (oder wenigstens schon einmal einen Falken gesehen)
-local function HawkKnown()
-  if DB.falkenGesehen then return true end
-  if IsPlayerSpell then
-    for id in pairs(HAWK_SPELLS) do
-      if IsPlayerSpell(id) then return true end
-    end
-  end
-  return false
-end
-
 local function AddHawk(guid)
   table.insert(hawks, { guid = guid, ends = GetTime() + HAWK_DURATION })
   while #hawks > HAWK_MAX do table.remove(hawks, 1) end
@@ -353,11 +342,6 @@ local function PruneHawks(now)
   end
 end
 
--- Platz für die Falkenzeile freihalten? (Talent bekannt + Option an)
-local function HawkReserve()
-  return DB.falken and HawkKnown()
-end
-
 -- ---------- Layout-Breite an die Zahl anpassen ----------
 local function UpdateWidth()
   local s = DB.groesse
@@ -367,7 +351,7 @@ local function UpdateWidth()
   frame:SetWidth(w)
 end
 
--- ---------- Andere Munition: Schnellwechsel unter dem HUD ----------
+-- ---------- Andere Munition: Schnellwechsel über dem HUD ----------
 -- Zeigt jede andere Pfeil-/Kugelsorte aus Taschen/Köcher als kleines Symbol;
 -- Klick legt sie an (nur außerhalb des Kampfes – das erlaubt der Client nicht).
 local RANGED_SLOT = 18
@@ -433,19 +417,17 @@ end
 
 local altX, altY
 
--- Leiste unter das HUD setzen (nur außerhalb des Kampfes)
+-- Leiste über das HUD setzen (nur außerhalb des Kampfes). Oben, weil das HUD
+-- nach unten wächst (Falkenzeile) – die Oberkante bleibt dabei stehen.
 local function PlaceAltBar()
-  local left, bottom = frame:GetLeft(), frame:GetBottom()
-  if not left or not bottom then return end
-  -- Mit Falken-Talent den Platz der Falkenzeile freihalten: Die Leiste darf
-  -- sich im Kampf nicht verschieben, die Falkenzeile erscheint aber gerade dann.
-  if HawkReserve() and not hawkShown then bottom = bottom - HAWK_EXTRA end
+  local left, top = frame:GetLeft(), frame:GetTop()
+  if not left or not top then return end
   local k = frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
-  local x, y = math.floor(left * k + 0.5), math.floor(bottom * k + 0.5) - 3
+  local x, y = math.floor(left * k + 0.5), math.floor(top * k + 0.5) + 3
   if x ~= altX or y ~= altY then
     altX, altY = x, y
     altBar:ClearAllPoints()
-    altBar:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, y)
+    altBar:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", x, y)
   end
 end
 
@@ -510,7 +492,7 @@ local function UpdateAltAmmo(currentId)
     b:SetAttribute("macrotext", "/equip item:" .. e.id)
     b:SetSize(size, size)
     b:ClearAllPoints()
-    b:SetPoint("TOPLEFT", altBar, "TOPLEFT", (i - 1) * (size + 3), 0)
+    b:SetPoint("BOTTOMLEFT", altBar, "BOTTOMLEFT", (i - 1) * (size + 3), 0)
     b.border:SetColorTexture(S.line[1], S.line[2], S.line[3], 1)
     local tex = C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(e.id)
     if not tex and e.where then

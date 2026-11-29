@@ -479,7 +479,7 @@ function BuildMenu(startPage)
   hud:Row("Andere Munition anzeigen", Toggle(hud.card,
     function() return DB.ammoWahl end,
     function(on) DB.ammoWahl = on; ns.Refresh() end))
-  hud:Note("Weitere Pfeil-/Kugelsorten erscheinen unter dem HUD – Klick legt sie an, auch im Kampf.")
+  hud:Note("Weitere Pfeil-/Kugelsorten erscheinen über dem HUD – Klick legt sie an, auch im Kampf.")
   hud:Section("FALKEN (TIERHERRSCHAFT)")
   hud:Row("Aktive Falken anzeigen", Toggle(hud.card,
     function() return DB.falken end,
