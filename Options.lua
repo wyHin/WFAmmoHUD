@@ -434,7 +434,7 @@ function BuildMenu(startPage)
   close:SetPoint("RIGHT", -10, 0)
   local defaults = FlatButton(header, "Standardwerte", 110, 22, function()
     for _, key in ipairs({ "warnAb", "groesse", "schrift", "sound",
-                           "meldungen", "ruheInfo", "chatWarnung", "ammoWahl",
+                           "meldungen", "ruheInfo", "chatWarnung", "ammoWahl", "falken",
                            "raidCheck", "raidDauer", "raidBedarf20", "raidBedarf40" }) do
       DB[key] = ns.DEFAULTS[key]
     end
@@ -480,6 +480,11 @@ function BuildMenu(startPage)
     function() return DB.ammoWahl end,
     function(on) DB.ammoWahl = on; ns.Refresh() end))
   hud:Note("Weitere Pfeil-/Kugelsorten erscheinen unter dem HUD – Klick legt sie an, auch im Kampf.")
+  hud:Section("FALKEN (TIERHERRSCHAFT)")
+  hud:Row("Aktive Falken anzeigen", Toggle(hud.card,
+    function() return DB.falken end,
+    function(on) DB.falken = on; ns.Refresh() end))
+  hud:Note("Zeile unter dem Balken: Anzahl (max. 2) und Restzeit von 18 s. Vorschau: /wfhud falken")
   hud:Section("POSITION")
   hud:Row("Position zurücksetzen", FlatButton(hud.card, "Zurücksetzen", 110, 22, function()
     ns.ResetPosition()

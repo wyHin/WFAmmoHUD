@@ -36,6 +36,7 @@ local DEFAULTS = {
   ruheInfo    = true,  -- im Ruhebereich (Gasthaus/Stadt) den Vorrat als Meldung zeigen
   chatWarnung = false, -- Warnungen zusätzlich im Chat
   ammoWahl     = true, -- andere Munition aus den Taschen unter dem HUD zum Anlegen zeigen
+  falken       = true, -- aktive Falken (Talent "Falken beschwören") mit Restzeit im HUD zeigen
   raidCheck    = true, -- beim Beitritt zu einem Raid / Betreten einer Raid-Instanz Vorrat prüfen
   raidDauer    = 60,   -- Sekunden, die die Raid-Meldung stehen bleibt
   raidBedarf20 = 1600, -- empfohlener Mindestvorrat 20er-Raid (8 Stapel)
@@ -54,6 +55,7 @@ local AMMO_SLOT = 0 -- Inventarslot "Munition" (wird beim Laden per API ermittel
 -- ---------- Zustand ----------
 local t = 0
 local checkT = 0
+local hawkT = 0
 local lastW, lastH = 0, 0
 local lastErrT = -1e9
 local curItemId
@@ -291,11 +293,78 @@ local function FireAlert(count, name, full)
   end
 end
 
+-- ---------- Falken (Tierherrschafts-Talent „Falken beschwören“) ----------
+-- Jeder Falke kämpft 18 s, höchstens 2 gleichzeitig. Erkannt über das
+-- Kampflog (SPELL_SUMMON des Spielers); stirbt ein Falke vorher
+-- (UNIT_DIED/UNIT_DESTROYED), verschwindet er sofort. Rückfall, falls kein
+-- SPELL_SUMMON kommt: der eigene Zauber (UNIT_SPELLCAST_SUCCEEDED).
+local HAWK_DURATION = 18
+local HAWK_MAX = 2
+local HAWK_SPELLS = { -- Wowhead Forever: Talent, Fähigkeit (Ränge), Beschwörung
+  [1293241] = true, [1293248] = true, [1293525] = true,
+  [1293526] = true, [1293527] = true, [1312639] = true,
+}
+local HAWK_ROW_H = 12      -- Kopfzeile "Falken 2/2"
+local HAWK_BAR_H = 9       -- je Falke: Balken + Restzeit
+local HAWK_EXTRA = 4 + HAWK_ROW_H + HAWK_MAX * (3 + HAWK_BAR_H)
+local HAWK_MIN_W = 130     -- Mindestbreite des HUD, solange die Zeile sichtbar ist
+
+local hawks = {}           -- { guid = ..., ends = GetTime()+18 }, älteste zuerst
+local hawkShown = false    -- Falkenzeile gerade sichtbar?
+local hawkPending          -- Zeitpunkt eines Falken-Zaubers ohne SPELL_SUMMON
+local hawkLastSummon = -1e9 -- letzte Beschwörung laut Kampflog
+local hawkName             -- lokalisierter Zaubername ("Falken beschwören")
+local playerGUID
+local hawkUI = {}
+
+local function HawkSpellName()
+  if hawkName then return hawkName end
+  local getName = C_Spell and C_Spell.GetSpellName
+  if getName then hawkName = getName(1293248) or getName(1293525) end
+  return hawkName
+end
+
+local function IsHawkSpell(id, name)
+  if id and HAWK_SPELLS[id] then return true end
+  local n = HawkSpellName()
+  return n ~= nil and name == n
+end
+
+-- Talent gelernt? (oder wenigstens schon einmal einen Falken gesehen)
+local function HawkKnown()
+  if DB.falkenGesehen then return true end
+  if IsPlayerSpell then
+    for id in pairs(HAWK_SPELLS) do
+      if IsPlayerSpell(id) then return true end
+    end
+  end
+  return false
+end
+
+local function AddHawk(guid)
+  table.insert(hawks, { guid = guid, ends = GetTime() + HAWK_DURATION })
+  while #hawks > HAWK_MAX do table.remove(hawks, 1) end
+  DB.falkenGesehen = true
+end
+
+local function PruneHawks(now)
+  for i = #hawks, 1, -1 do
+    if hawks[i].ends <= now then table.remove(hawks, i) end
+  end
+end
+
+-- Platz für die Falkenzeile freihalten? (Talent bekannt + Option an)
+local function HawkReserve()
+  return DB.falken and HawkKnown()
+end
+
 -- ---------- Layout-Breite an die Zahl anpassen ----------
 local function UpdateWidth()
   local s = DB.groesse
   local cw = math.max(countText:GetStringWidth() or 0, 24)
-  frame:SetWidth(8 + s + 10 + math.ceil(cw) + 10)
+  local w = 8 + s + 10 + math.ceil(cw) + 10
+  if hawkShown then w = math.max(w, HAWK_MIN_W) end
+  frame:SetWidth(w)
 end
 
 -- ---------- Andere Munition: Schnellwechsel unter dem HUD ----------
@@ -368,6 +437,9 @@ local altX, altY
 local function PlaceAltBar()
   local left, bottom = frame:GetLeft(), frame:GetBottom()
   if not left or not bottom then return end
+  -- Mit Falken-Talent den Platz der Falkenzeile freihalten: Die Leiste darf
+  -- sich im Kampf nicht verschieben, die Falkenzeile erscheint aber gerade dann.
+  if HawkReserve() and not hawkShown then bottom = bottom - HAWK_EXTRA end
   local k = frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
   local x, y = math.floor(left * k + 0.5), math.floor(bottom * k + 0.5) - 3
   if x ~= altX or y ~= altY then
@@ -613,19 +685,114 @@ local function ApplyLayout()
   countText:SetFontObject(GameFontNormalLarge) -- Rückfall, falls die Schrift fehlt
   countText:SetFont(S.font, DB.schrift, "OUTLINE")
 
-  frame:SetHeight(8 + math.max(s, DB.schrift + 4) + 6 + 5 + 5)
+  local top = 8 + math.max(s, DB.schrift + 4) + 6 -- Oberkante des Munitionsbalkens
+  frame:SetHeight(top + 5 + 5 + (hawkShown and HAWK_EXTRA or 0))
   UpdateWidth()
 
   barBg:ClearAllPoints()
-  barBg:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 8, 6)
-  barBg:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -8, 6)
+  barBg:SetPoint("TOPLEFT", frame, "TOPLEFT", 8, -top)
+  barBg:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -8, -top)
   barBg:SetHeight(5)
+
+  -- Falkenzeile unter dem Munitionsbalken
+  if hawkUI.header then
+    local y = top + 5 + 4
+    hawkUI.header:ClearAllPoints()
+    hawkUI.header:SetPoint("TOPLEFT", frame, "TOPLEFT", 8, -y)
+    hawkUI.header:SetFont(S.font, 11, "OUTLINE")
+    y = y + HAWK_ROW_H
+    for i = 1, HAWK_MAX do
+      local r = hawkUI[i]
+      y = y + 3
+      r.time:ClearAllPoints()
+      r.time:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -8, -y + 1)
+      r.time:SetFont(S.font, 10, "OUTLINE")
+      r.bg:ClearAllPoints()
+      r.bg:SetPoint("TOPLEFT", frame, "TOPLEFT", 8, -(y + 2))
+      r.bg:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -30, -(y + 2))
+      r.bg:SetHeight(5)
+      r.fill:ClearAllPoints()
+      r.fill:SetPoint("TOPLEFT", r.bg, "TOPLEFT", 0, 0)
+      r.fill:SetHeight(5)
+      y = y + HAWK_BAR_H
+    end
+  end
 
   barFill:ClearAllPoints()
   barFill:SetPoint("BOTTOMLEFT", barBg, "BOTTOMLEFT", 0, 0)
   barFill:SetHeight(5)
 
   SafeRefresh()
+end
+
+-- Falkenzeile aktualisieren (ca. 10x pro Sekunde aus OnUpdate)
+local HAWK_COL = { 0.88, 0.63, 0.25 }
+local function UpdateHawks()
+  if not hawkUI.header then return end
+  local now = GetTime()
+  PruneHawks(now)
+  -- Rückfall: Zauber gesehen, aber keine Beschwörung im Kampflog
+  if hawkPending and now - hawkPending > 0.5 then
+    hawkPending = nil
+    AddHawk(nil)
+  end
+
+  local show = DB.enabled and DB.falken and #hawks > 0
+  if show ~= hawkShown then
+    hawkShown = show
+    hawkUI.header:SetShown(show)
+    for i = 1, HAWK_MAX do
+      hawkUI[i].bg:SetShown(show)
+      hawkUI[i].time:SetShown(show)
+      if not show then hawkUI[i].fill:Hide() end
+    end
+    ApplyLayout()
+  end
+  if not show then return end
+
+  hawkUI.header:SetText(("Falken %d/%d"):format(#hawks, HAWK_MAX))
+  hawkUI.header:SetTextColor(S.fg[1], S.fg[2], S.fg[3], 1)
+  local barW = math.max(10, frame:GetWidth() - 38)
+  for i = 1, HAWK_MAX do
+    local r, h = hawkUI[i], hawks[i]
+    if h then
+      local left = math.max(0, h.ends - now)
+      r.fill:SetWidth(math.max(0.01, barW * left / HAWK_DURATION))
+      r.fill:SetColorTexture(HAWK_COL[1], HAWK_COL[2], HAWK_COL[3], 1)
+      r.fill:Show()
+      r.time:SetText(("%ds"):format(math.ceil(left)))
+      r.time:SetTextColor(S.fg[1], S.fg[2], S.fg[3], 1)
+    else
+      r.fill:Hide()
+      r.time:SetText("–")
+      r.time:SetTextColor(S.muted[1], S.muted[2], S.muted[3], 1)
+    end
+  end
+end
+
+local function OnHawkEvent(event, ...)
+  if event == "COMBAT_LOG_EVENT_UNFILTERED" then
+    if not DB.falken then return end
+    local _, sub, _, srcGUID, _, _, _, dstGUID, _, _, _, spellId, spellName = CombatLogGetCurrentEventInfo()
+    if sub == "SPELL_SUMMON" then
+      if srcGUID == playerGUID and IsHawkSpell(spellId, spellName) then
+        hawkPending = nil
+        hawkLastSummon = GetTime()
+        AddHawk(dstGUID)
+      end
+    elseif (sub == "UNIT_DIED" or sub == "UNIT_DESTROYED") and dstGUID and #hawks > 0 then
+      for i = #hawks, 1, -1 do
+        if hawks[i].guid == dstGUID then table.remove(hawks, i) end
+      end
+    end
+  elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+    local unit, _, spellId = ...
+    -- nur merken, wenn die Beschwörung nicht schon im Kampflog stand
+    if unit == "player" and DB.falken and IsHawkSpell(spellId, nil)
+       and GetTime() - hawkLastSummon > 0.5 then
+      hawkPending = GetTime()
+    end
+  end
 end
 
 local function DefaultPosition()
@@ -710,6 +877,16 @@ local function OnUpdate(self, elapsed)
     frame:SetBackdropBorderColor(S.line[1], S.line[2], S.line[3], 1)
   end
 
+  hawkT = hawkT + elapsed
+  if hawkT >= 0.1 then
+    hawkT = 0
+    local ok, err = pcall(UpdateHawks)
+    if not ok and t - lastErrT > 30 then
+      lastErrT = t
+      Print("|cFFFF5555Fehler (Falken):|r " .. tostring(err))
+    end
+  end
+
   checkT = checkT + elapsed
   if checkT >= 1 then
     checkT = 0
@@ -761,6 +938,23 @@ local function CreateUI()
 
   barFill = frame:CreateTexture(nil, "ARTWORK")
   barFill:SetColorTexture(S.accent[1], S.accent[2], S.accent[3], 1)
+
+  -- Falkenzeile (nur sichtbar, solange Falken aktiv sind)
+  hawkUI.header = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  hawkUI.header:SetJustifyH("LEFT")
+  hawkUI.header:Hide()
+  for i = 1, HAWK_MAX do
+    local r = {}
+    r.bg = frame:CreateTexture(nil, "BORDER")
+    r.bg:SetColorTexture(S.line[1], S.line[2], S.line[3], 1)
+    r.bg:Hide()
+    r.fill = frame:CreateTexture(nil, "ARTWORK")
+    r.fill:Hide()
+    r.time = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    r.time:SetJustifyH("RIGHT")
+    r.time:Hide()
+    hawkUI[i] = r
+  end
 end
 
 -- Farben und Schrift des gewählten UI-Stils (Naowh Forever, EllesmereUI,
@@ -774,6 +968,9 @@ local function ApplyHUDStyle()
   S.font = font
   iconBorder:SetColorTexture(S.line[1], S.line[2], S.line[3], 1)
   barBg:SetColorTexture(S.line[1], S.line[2], S.line[3], 1)
+  for i = 1, HAWK_MAX do
+    if hawkUI[i] then hawkUI[i].bg:SetColorTexture(S.line[1], S.line[2], S.line[3], 1) end
+  end
   frame:SetBackdropColor(S.bg[1], S.bg[2], S.bg[3], 0.85)
   frame:SetBackdropBorderColor(S.line[1], S.line[2], S.line[3], 1)
   ApplyLayout() -- Schrift setzen, Größe neu berechnen, neu zeichnen
@@ -799,8 +996,11 @@ local eventHandlers = {
     end
   end,
   PLAYER_LOGIN = function()
+    playerGUID = UnitGUID("player")
     pcall(ApplyHUDStyle)
   end,
+  COMBAT_LOG_EVENT_UNFILTERED = function() if DB then OnHawkEvent("COMBAT_LOG_EVENT_UNFILTERED") end end,
+  UNIT_SPELLCAST_SUCCEEDED = function(...) if DB then OnHawkEvent("UNIT_SPELLCAST_SUCCEEDED", ...) end end,
 }
 
 -- Inventar-/Taschenänderungen -> sofortiger Check im nächsten Frame
@@ -844,6 +1044,7 @@ local function ShowHelp()
   DEFAULT_CHAT_FRAME:AddMessage("  /wfhud hilfe         – Status + diese Hilfe")
   DEFAULT_CHAT_FRAME:AddMessage("  /wfhud test          – Testwarnung")
   DEFAULT_CHAT_FRAME:AddMessage("  /wfhud raid          – Raid-Check (Vorrat für den Raid prüfen)")
+  DEFAULT_CHAT_FRAME:AddMessage("  /wfhud falken        – Vorschau der Falkenanzeige (2 Test-Falken)")
   DEFAULT_CHAT_FRAME:AddMessage("  /wfhud debug         – Diagnose der Munitionserkennung")
   DEFAULT_CHAT_FRAME:AddMessage("  /wfhud ein | aus      – HUD ein/aus")
   DEFAULT_CHAT_FRAME:AddMessage("  /wfhud grenz <n>     – warnen ab n Schuss (Std. 400)")
@@ -940,8 +1141,22 @@ SlashCmdList.WFAMMOHUD = function(msg)
       local id = GetEquippedAmmoId()
       Print(("Ergebnis: ItemID=%s (angelegt: %s), Vorrat=%d, Zustand=%s"):format(
         tostring(id), ammoEquipped and "ja" or "nein", GetAmmoCount(id), state))
+      local learned = {}
+      for sid in pairs(HAWK_SPELLS) do
+        if IsPlayerSpell and IsPlayerSpell(sid) then learned[#learned + 1] = sid end
+      end
+      Print(("Falken: Name=%s, gelernt=%s, schon gesehen=%s, aktiv=%d, Option=%s"):format(
+        tostring(HawkSpellName()), #learned > 0 and table.concat(learned, ",") or "nein",
+        DB.falkenGesehen and "ja" or "nein", #hawks, DB.falken and "an" or "aus"))
     end)
     if not ok then Print("Diagnose-Fehler: " .. tostring(err)) end
+  elseif cmd == "falken" or cmd == "falke" then
+    -- Vorschau: zwei Test-Falken (einer frisch, einer halb abgelaufen)
+    local now = GetTime()
+    wipe(hawks)
+    hawks[1] = { ends = now + 7 }
+    hawks[2] = { ends = now + HAWK_DURATION }
+    if not DB.falken then Print("Falkenanzeige ist ausgeschaltet (Menü → HUD).") end
   elseif cmd == "raid" then
     if ns.RaidCheck then ns.RaidCheck(true) end
   elseif cmd == "ein" or cmd == "on" or cmd == "show" then

@@ -18,6 +18,10 @@ Kleines HUD für **Jäger in World of Warcraft: Forever** – zeigt deinen Munit
   als kleine Symbole unter dem HUD – bessere Munition zuerst, passend zur Waffe (Bogen/Armbrust → Pfeile,
   Gewehr → Kugeln). Klick legt sie an – auch im Kampf (wie ein `/equip`-Makro). Welche Symbole da sind und
   wo die Leiste steht, wird nur außerhalb des Kampfes aktualisiert (Client-Regel); im Kampf zählen nur die Zahlen mit.
+- **Falken (Tierherrschaft):** Mit dem Talent *Falken beschwören* zeigt das HUD unter dem Munitionsbalken eine
+  zweite Zeile: „Falken 1/2“ bzw. „2/2“ und je Falke einen Balken mit Restzeit (18 s). Stirbt ein Falke früher,
+  verschwindet er sofort. Ohne aktive Falken ist die Zeile ausgeblendet. Damit die Munitions-Leiste darunter im
+  Kampf nicht springt, hält sie mit gelerntem Talent den Platz der Falkenzeile frei.
 
 ## Wie die Warnung funktioniert
 Das HUD warnt, sobald dein Bestand auf den eingestellten Wert fällt – Standard **400 Schuss**,
@@ -72,7 +76,7 @@ Quellen: Warcraft Tavern (Forever-Jäger-Guide, Munition & Köcher), warcraft.wi
 `/wfhud` öffnet ein Einstellungsfenster im Stil von Naowh Forever. Alternativ
 über das Addon-Menü an der Minimap oder unter *Optionen → AddOns → WFAmmoHUD*.
 
-- **HUD:** HUD an/aus, Icon-Größe, Schriftgröße (Schieberegler oder Zahl eintippen), andere Munition anzeigen, Position zurücksetzen
+- **HUD:** HUD an/aus, Icon-Größe, Schriftgröße (Schieberegler oder Zahl eintippen), andere Munition anzeigen, aktive Falken anzeigen, Position zurücksetzen
 - **Warnung:** „Warnen ab“ (Standard 400), aktueller Vorrat und Warnpunkt, sowie
   - *Im Meldungsbereich* (an): Warnungen erscheinen als Meldung statt im Chat
   - *Vorrat im Ruhebereich* (an): im Gasthaus / in der Stadt zeigt die Meldung, wie viel Munition du hast
@@ -97,6 +101,7 @@ Quellen: Warcraft Tavern (Forever-Jäger-Guide, Munition & Köcher), warcraft.wi
 | `/wfhud hilfe` | Status + Hilfe im Chat |
 | `/wfhud test` | Testwarnung |
 | `/wfhud raid` | Raid-Check jetzt ausführen |
+| `/wfhud falken` | Vorschau der Falkenanzeige mit zwei Test-Falken |
 | `/wfhud debug` | Diagnose der Munitionserkennung (Slot, Taschen, Ergebnis) |
 | `/wfhud ein` / `aus` | HUD ein- bzw. ausblenden |
 | `/wfhud grenz <n>` | warnen ab n Schuss, 0–3200 (Standard 400) |
