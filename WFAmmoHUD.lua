@@ -294,10 +294,12 @@ local function FireAlert(count, name, full)
 end
 
 -- ---------- Falken (Tierherrschafts-Talent „Falken beschwören“) ----------
--- Jeder Falke kämpft 18 s, höchstens 2 gleichzeitig. Erkannt über das
--- Kampflog (SPELL_SUMMON des Spielers); stirbt ein Falke vorher
--- (UNIT_DIED/UNIT_DESTROYED), verschwindet er sofort. Rückfall, falls kein
--- SPELL_SUMMON kommt: der eigene Zauber (UNIT_SPELLCAST_SUCCEEDED).
+-- Jeder Falke kämpft 18 s, höchstens 2 gleichzeitig. Erkannt über den
+-- eigenen Zauber (UNIT_SPELLCAST_SUCCEEDED, nur "player"). Das Kampflog
+-- (COMBAT_LOG_EVENT_UNFILTERED) ist im Forever-Client für Addons gesperrt
+-- (Secret-Einschränkungen) – Registrieren führt zu "Funktion ist der
+-- Blizzard-UI vorbehalten". Ein vorzeitig gestorbener Falke läuft daher
+-- einfach bis 18 s weiter.
 local HAWK_DURATION = 18
 local HAWK_MAX = 2
 local HAWK_SPELLS = { -- Wowhead Forever: Talent, Fähigkeit (Ränge), Beschwörung
@@ -311,10 +313,7 @@ local HAWK_MIN_W = 130     -- Mindestbreite des HUD, solange die Zeile sichtbar 
 
 local hawks = {}           -- { guid = ..., ends = GetTime()+18 }, älteste zuerst
 local hawkShown = false    -- Falkenzeile gerade sichtbar?
-local hawkPending          -- Zeitpunkt eines Falken-Zaubers ohne SPELL_SUMMON
-local hawkLastSummon = -1e9 -- letzte Beschwörung laut Kampflog
 local hawkName             -- lokalisierter Zaubername ("Falken beschwören")
-local playerGUID
 local hawkUI = {}
 
 local function HawkSpellName()
@@ -324,10 +323,14 @@ local function HawkSpellName()
   return hawkName
 end
 
-local function IsHawkSpell(id, name)
-  if id and HAWK_SPELLS[id] then return true end
+local function IsHawkSpell(id)
+  if type(id) ~= "number" then return false end
+  if issecretvalue and issecretvalue(id) then return false end -- gesperrter Wert
+  if HAWK_SPELLS[id] then return true end
+  -- unbekannte ID desselben Zaubers (anderer Rang): über den Namen vergleichen
   local n = HawkSpellName()
-  return n ~= nil and name == n
+  local getName = C_Spell and C_Spell.GetSpellName
+  return n ~= nil and getName ~= nil and getName(id) == n
 end
 
 local function AddHawk(guid)
@@ -713,11 +716,6 @@ local function UpdateHawks()
   if not hawkUI.header then return end
   local now = GetTime()
   PruneHawks(now)
-  -- Rückfall: Zauber gesehen, aber keine Beschwörung im Kampflog
-  if hawkPending and now - hawkPending > 0.5 then
-    hawkPending = nil
-    AddHawk(nil)
-  end
 
   local show = DB.enabled and DB.falken and #hawks > 0
   if show ~= hawkShown then
@@ -752,29 +750,16 @@ local function UpdateHawks()
   end
 end
 
-local function OnHawkEvent(event, ...)
-  if event == "COMBAT_LOG_EVENT_UNFILTERED" then
-    if not DB.falken then return end
-    local _, sub, _, srcGUID, _, _, _, dstGUID, _, _, _, spellId, spellName = CombatLogGetCurrentEventInfo()
-    if sub == "SPELL_SUMMON" then
-      if srcGUID == playerGUID and IsHawkSpell(spellId, spellName) then
-        hawkPending = nil
-        hawkLastSummon = GetTime()
-        AddHawk(dstGUID)
-      end
-    elseif (sub == "UNIT_DIED" or sub == "UNIT_DESTROYED") and dstGUID and #hawks > 0 then
-      for i = #hawks, 1, -1 do
-        if hawks[i].guid == dstGUID then table.remove(hawks, i) end
-      end
-    end
-  elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
-    local unit, _, spellId = ...
-    -- nur merken, wenn die Beschwörung nicht schon im Kampflog stand
-    if unit == "player" and DB.falken and IsHawkSpell(spellId, nil)
-       and GetTime() - hawkLastSummon > 0.5 then
-      hawkPending = GetTime()
-    end
-  end
+-- Eigener Falken-Zauber -> neuer Falke. Löst ein Zauber zusätzlich einen
+-- zweiten "Beschwörungs"-Zauber aus, zählt das innerhalb 0,5 s nur einmal.
+local hawkLastCast = -1e9
+local function OnHawkCast(unit, _, spellId)
+  if unit ~= "player" or not DB.falken then return end
+  if not IsHawkSpell(spellId) then return end
+  local now = GetTime()
+  if now - hawkLastCast < 0.5 then return end
+  hawkLastCast = now
+  AddHawk(nil)
 end
 
 local function DefaultPosition()
@@ -978,11 +963,10 @@ local eventHandlers = {
     end
   end,
   PLAYER_LOGIN = function()
-    playerGUID = UnitGUID("player")
     pcall(ApplyHUDStyle)
   end,
-  COMBAT_LOG_EVENT_UNFILTERED = function() if DB then OnHawkEvent("COMBAT_LOG_EVENT_UNFILTERED") end end,
-  UNIT_SPELLCAST_SUCCEEDED = function(...) if DB then OnHawkEvent("UNIT_SPELLCAST_SUCCEEDED", ...) end end,
+  -- wird unten nur für "player" registriert (RegisterUnitEvent)
+  UNIT_SPELLCAST_SUCCEEDED = function(...) if DB then OnHawkCast(...) end end,
 }
 
 -- Inventar-/Taschenänderungen -> sofortiger Check im nächsten Frame
@@ -1004,7 +988,11 @@ boot:SetScript("OnEvent", function(self, event, ...)
 end)
 for ev in pairs(eventHandlers) do
   -- pcall: falls der Client ein Event nicht kennt, nicht das ganze Addon abbrechen
-  pcall(boot.RegisterEvent, boot, ev)
+  if ev == "UNIT_SPELLCAST_SUCCEEDED" then
+    pcall(boot.RegisterUnitEvent, boot, ev, "player")
+  else
+    pcall(boot.RegisterEvent, boot, ev)
+  end
 end
 
 -- ---------- Chatbefehle ----------

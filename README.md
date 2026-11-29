@@ -19,8 +19,9 @@ Kleines HUD für **Jäger in World of Warcraft: Forever** – zeigt deinen Munit
   Gewehr → Kugeln). Klick legt sie an – auch im Kampf (wie ein `/equip`-Makro). Welche Symbole da sind und
   wo die Leiste steht, wird nur außerhalb des Kampfes aktualisiert (Client-Regel); im Kampf zählen nur die Zahlen mit.
 - **Falken (Tierherrschaft):** Mit dem Talent *Falken beschwören* zeigt das HUD unter dem Munitionsbalken eine
-  zweite Zeile: „Falken 1/2“ bzw. „2/2“ und je Falke einen Balken mit Restzeit (18 s). Stirbt ein Falke früher,
-  verschwindet er sofort. Ohne aktive Falken ist die Zeile ausgeblendet.
+  zweite Zeile: „Falken 1/2“ bzw. „2/2“ und je Falke einen Balken mit Restzeit (18 s). Erkannt wird der eigene
+  Zauber (das Kampflog ist in Forever für Addons gesperrt) – stirbt ein Falke früher, läuft sein Balken trotzdem
+  bis 18 s weiter. Ohne aktive Falken ist die Zeile ausgeblendet.
 
 ## Wie die Warnung funktioniert
 Das HUD warnt, sobald dein Bestand auf den eingestellten Wert fällt – Standard **400 Schuss**,
